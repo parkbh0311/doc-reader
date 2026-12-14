@@ -1,0 +1,29 @@
+{
+  "name": "doc-reader-pwa",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "serve:dist": "node scripts/serve-dist.mjs"
+  },
+  "dependencies": {
+    "@rhwp/core": "^0.9.2",
+    "docx-preview": "^0.4.1",
+    "exceljs": "^4.4.0",
+    "idb-keyval": "^6.3.0",
+    "jszip": "^3.10.2",
+    "pptx-preview": "^1.0.7",
+    "ssf": "^0.11.2",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
+    "workbox-strategies": "^7.4.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}
