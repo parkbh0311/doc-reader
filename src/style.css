@@ -455,3 +455,72 @@ button {
   width: 100%;
   height: auto;
 }
+
+/* ── 수정 ─────────────────────────── */
+.icon.save {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+#edit-label {
+  flex: none;
+  min-width: 44px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.icon.ok {
+  background: var(--brand);
+  color: #fff;
+}
+
+.sheet td.sel {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.sheet td.edited {
+  box-shadow: inset 3px 0 0 #ff8a00;
+}
+
+#save-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.sheet-panel {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 16px calc(env(safe-area-inset-bottom) + 16px);
+  border-radius: 18px 18px 0 0;
+  background: var(--panel);
+}
+
+#save-name {
+  margin: 0 4px 4px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.secondary {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sheet-panel .hint {
+  margin: 0 4px;
+}

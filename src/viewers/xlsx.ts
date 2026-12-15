@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs/dist/exceljs.min.js';
 import * as SSF from 'ssf';
 import type { Cell, Color, Worksheet } from 'exceljs';
+import { patchXlsx, type CellEdit, type SheetEdits } from '../edit/xlsx-patch';
 import { escapeHtml, type Viewer, type ViewerContext } from './types';
 
 const ROW_CHUNK = 300;
@@ -99,6 +100,42 @@ function cellStyle(cell: Cell, numeric: boolean): string {
   return out.join(';');
 }
 
+const isFormula = (v: unknown) => !!v && typeof v === 'object' && ('formula' in (v as object) || 'sharedFormula' in (v as object));
+const isPercent = (cell: Cell | undefined) => !!cell?.numFmt && cell.numFmt.includes('%');
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** 수정 막대에 처음 보여 줄 글자(서식이 아니라 실제 값에 가깝게). */
+function editableText(cell: Cell | undefined): string {
+  const v: any = cell?.value;
+  if (v == null) return '';
+  if (v instanceof Date) {
+    const date = `${v.getUTCFullYear()}-${pad(v.getUTCMonth() + 1)}-${pad(v.getUTCDate())}`;
+    return v.getUTCHours() || v.getUTCMinutes() ? `${date} ${pad(v.getUTCHours())}:${pad(v.getUTCMinutes())}` : date;
+  }
+  if (typeof v === 'number') return isPercent(cell) ? `${+(v * 100).toPrecision(12)}%` : String(+v.toPrecision(15));
+  return cellText(cell!).text;
+}
+
+/** 입력한 글자를 엑셀처럼 해석한다: 날짜·백분율·숫자·글자. */
+function parseInput(input: string, cell: Cell | undefined): { edit: CellEdit; value: any } {
+  const text = input.trim();
+  if (!text) return { edit: { kind: 'empty' }, value: null };
+  if (cell?.value instanceof Date) {
+    const m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(text);
+    if (m) {
+      const date = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0)));
+      return { edit: { kind: 'n', value: date.getTime() / 86400000 + 25569 }, value: date };
+    }
+  }
+  const numeric = /^-?(\d[\d,]*)?(\.\d+)?%?$/.test(text) && /\d/.test(text) && !/^-?0\d/.test(text);
+  if (numeric) {
+    let n = Number(text.replace(/[,%]/g, ''));
+    if (text.endsWith('%') || isPercent(cell)) n = +(n / 100).toPrecision(15);
+    if (Number.isFinite(n)) return { edit: { kind: 'n', value: n }, value: n };
+  }
+  return { edit: { kind: 's', value: input }, value: input };
+}
+
 interface Built {
   cleanup(): void;
   renderAll(): void;
@@ -167,12 +204,12 @@ function buildSheet(ws: Worksheet, ctx: ViewerContext): Built {
         const s = span.get(key);
         const attrs = s ? ` rowspan="${s.rs}" colspan="${Math.min(s.cs, maxCol - c + 1)}"` : '';
         if (!cell) {
-          html += `<td${attrs}></td>`;
+          html += `<td data-a="${colName(c)}${r}"${attrs}></td>`;
           continue;
         }
         const { text, numeric } = cellText(cell);
         const style = cellStyle(cell, numeric);
-        html += `<td${attrs}${style ? ` style="${style}"` : ''}>${escapeHtml(text)}</td>`;
+        html += `<td data-a="${colName(c)}${r}"${attrs}${style ? ` style="${style}"` : ''}>${escapeHtml(text)}</td>`;
       }
       html += '</tr>';
     }
@@ -210,10 +247,50 @@ export async function openXlsx(data: ArrayBuffer, ctx: ViewerContext): Promise<V
   if (!sheets.length) throw new Error('표시할 시트가 없습니다.');
 
   let built: Built | null = null;
+  let current = sheets[0];
+  let unsaved = false;
+  const edits: SheetEdits = new Map();
+
+  // 셀을 누르면 위쪽 막대에서 값을 고친다.
+  const onClick = (e: MouseEvent) => {
+    const td = (e.target as HTMLElement).closest<HTMLTableCellElement>('td[data-a]');
+    if (!td) return;
+    const addr = td.dataset.a!;
+    const ws = current;
+    const existing = ws.getCell(addr);
+    if (isFormula(existing?.value)) {
+      ctx.notify('수식이 들어 있는 셀은 수정할 수 없습니다.');
+      return;
+    }
+    td.classList.add('sel');
+    ctx.edit({
+      label: addr,
+      value: editableText(existing),
+      onClose: () => td.classList.remove('sel'),
+      onCommit: (input) => {
+        if (input === editableText(existing)) return;
+        const { edit, value } = parseInput(input, existing);
+        const cell = ws.getCell(addr);
+        cell.value = value;
+        const shown = cellText(cell);
+        td.textContent = shown.text;
+        td.setAttribute('style', cellStyle(cell, shown.numeric));
+        td.classList.add('edited');
+        if (!edits.has(ws.name)) edits.set(ws.name, new Map());
+        edits.get(ws.name)!.set(addr, edit);
+        unsaved = true;
+        ctx.changed();
+      },
+    });
+  };
+  ctx.doc.addEventListener('click', onClick);
+
   const show = (index: number) => {
     built?.cleanup();
     ctx.stage.scrollTo(0, 0);
-    built = buildSheet(sheets[index], ctx);
+    current = sheets[index];
+    built = buildSheet(current, ctx);
+    for (const addr of edits.get(current.name)?.keys() ?? []) ctx.doc.querySelector(`td[data-a="${addr}"]`)?.classList.add('edited');
     ctx.tabs.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === index));
   };
 
@@ -233,7 +310,15 @@ export async function openXlsx(data: ArrayBuffer, ctx: ViewerContext): Promise<V
     renderAll() {
       built?.renderAll();
     },
+    dirty: () => unsaved,
+    save: () =>
+      patchXlsx(data, edits, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+    saved() {
+      unsaved = false;
+      ctx.changed();
+    },
     destroy() {
+      ctx.doc.removeEventListener('click', onClick);
       built?.cleanup();
       ctx.tabs.hidden = true;
       ctx.tabs.replaceChildren();

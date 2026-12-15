@@ -2,7 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#1f4fd8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="문서보기" />
@@ -38,6 +38,9 @@
           <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <div id="doc-title" class="bar-title"></div>
+        <button id="save-btn" class="icon save" type="button" aria-label="수정본 저장" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+        </button>
         <button id="search-btn" class="icon" type="button" aria-label="찾기">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
         </button>
@@ -61,9 +64,30 @@
           <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
+      <form id="edit-bar" class="search" hidden>
+        <span id="edit-label"></span>
+        <input id="edit-input" type="text" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <button id="edit-cancel" class="icon" type="button" aria-label="취소">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <button id="edit-ok" class="icon ok" type="submit" aria-label="확인">
+          <svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg>
+        </button>
+      </form>
       <main id="stage"><div id="doc"></div></main>
       <nav id="tabs" hidden></nav>
       <div id="loading" hidden><div class="spinner"></div><span id="loading-text">여는 중…</span></div>
+    </div>
+
+    <!-- 저장 방법 고르기 -->
+    <div id="save-sheet" hidden>
+      <div class="sheet-panel" role="dialog" aria-label="수정본 저장">
+        <p id="save-name"></p>
+        <button id="save-download" class="primary" type="button">기기에 저장</button>
+        <button id="save-share" class="secondary" type="button">다른 앱으로 보내기</button>
+        <button id="save-cancel" class="link" type="button">취소</button>
+        <p class="hint">원본 파일은 바뀌지 않고, 수정본이 새 파일로 만들어집니다.</p>
+      </div>
     </div>
 
     <div id="toast" hidden></div>

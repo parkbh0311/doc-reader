@@ -1,7 +1,7 @@
 import { registerSW } from 'virtual:pwa-register';
 import { addRecent, clearRecent, listRecent, loadRecent, removeRecent, type RecentItem } from './recent';
 import { Search } from './search';
-import { escapeHtml, kindOf, type Kind, type Viewer, type ViewerContext } from './viewers/types';
+import { escapeHtml, kindOf, type EditRequest, type Kind, type Viewer, type ViewerContext } from './viewers/types';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -21,6 +21,7 @@ const searchCount = $('search-count');
 const KIND_LABEL: Record<Kind, string> = { docx: 'DOCX', xlsx: 'XLSX', pptx: 'PPTX', hwp: 'HWP' };
 
 let viewer: Viewer | null = null;
+let currentName = '';
 let openToken = 0;
 let fit = 1;
 let userZoom = 1;
@@ -74,6 +75,9 @@ async function render(kind: Kind, data: ArrayBuffer, ctx: ViewerContext): Promis
 
 function resetViewer(): void {
   closeSearch();
+  closeEdit();
+  $('save-sheet').hidden = true;
+  $('save-btn').hidden = true;
   viewer?.destroy();
   viewer = null;
   docEl.replaceChildren();
@@ -94,6 +98,7 @@ async function openFile(file: File, remember = true): Promise<void> {
   const token = ++openToken;
   resetViewer();
   title.textContent = file.name;
+  currentName = file.name;
   loadingText.textContent = '여는 중…';
   loading.hidden = false;
   if (viewerEl.hidden) {
@@ -110,6 +115,11 @@ async function openFile(file: File, remember = true): Promise<void> {
       tabs,
       status: (text) => {
         if (token === openToken) loadingText.textContent = text;
+      },
+      notify: toast,
+      edit: openEdit,
+      changed: () => {
+        $('save-btn').hidden = !viewer?.dirty?.();
       },
     });
     if (token !== openToken) {
@@ -136,6 +146,105 @@ function closeViewer(): void {
   viewerEl.hidden = true;
   home.hidden = false;
 }
+
+// ── 수정 막대 ────────────────────────────────────────
+const editBar = $<HTMLFormElement>('edit-bar');
+const editInput = $<HTMLInputElement>('edit-input');
+let editing: EditRequest | null = null;
+
+function openEdit(request: EditRequest): void {
+  closeEdit();
+  closeSearch();
+  editing = request;
+  $('edit-label').textContent = request.label;
+  editInput.value = request.value;
+  editBar.hidden = false;
+  editInput.focus();
+  editInput.select();
+}
+
+function closeEdit(): void {
+  const request = editing;
+  editing = null;
+  editBar.hidden = true;
+  editInput.blur();
+  request?.onClose?.();
+}
+
+editBar.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const request = editing;
+  const text = editInput.value;
+  closeEdit();
+  try {
+    request?.onCommit(text);
+  } catch (err) {
+    console.error(err);
+    toast('수정하지 못했습니다.');
+  }
+});
+$('edit-cancel').addEventListener('click', closeEdit);
+
+// ── 수정본 저장 ──────────────────────────────────────
+let pending: File | null = null;
+
+function editedName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  return /\(수정\)$/.test(base) ? name : `${base} (수정)${ext}`;
+}
+
+async function prepareSave(): Promise<void> {
+  if (!viewer?.save) return;
+  closeEdit();
+  try {
+    const blob = await viewer.save();
+    pending = new File([blob], editedName(currentName), { type: blob.type });
+    $('save-name').textContent = pending.name;
+    $('save-share').hidden = !navigator.canShare?.({ files: [pending] });
+    $('save-sheet').hidden = false;
+  } catch (err) {
+    console.error(err);
+    toast(`수정본을 만들지 못했습니다. ${err instanceof Error ? err.message : ''}`.trim());
+  }
+}
+
+function finishSave(message: string): void {
+  const file = pending;
+  pending = null;
+  $('save-sheet').hidden = true;
+  viewer?.saved?.();
+  toast(message);
+  if (file) void addRecent(file).then(renderRecent);
+}
+
+$('save-btn').addEventListener('click', () => void prepareSave());
+$('save-cancel').addEventListener('click', () => ($('save-sheet').hidden = true));
+$('save-sheet').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) $('save-sheet').hidden = true;
+});
+$('save-download').addEventListener('click', () => {
+  if (!pending) return;
+  const url = URL.createObjectURL(pending);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = pending.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  finishSave('수정본을 내려받기 폴더에 저장했습니다.');
+});
+$('save-share').addEventListener('click', async () => {
+  if (!pending) return;
+  try {
+    await navigator.share({ files: [pending], title: pending.name });
+    finishSave('수정본을 보냈습니다.');
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') toast('보내지 못했습니다. "기기에 저장"을 이용해 주세요.');
+  }
+});
 
 // ── 찾기 ─────────────────────────────────────────────
 let searchTimer = 0;
@@ -216,7 +325,16 @@ fileInput.addEventListener('change', () => {
 
 $('back-btn').addEventListener('click', () => history.back());
 window.addEventListener('popstate', () => {
-  if (!viewerEl.hidden) closeViewer();
+  if (viewerEl.hidden) return;
+  // 저장하지 않은 수정이 있으면 닫기 전에 한 번 묻는다.
+  if (viewer?.dirty?.() && !confirm('저장하지 않은 수정이 있습니다. 그래도 닫을까요?')) {
+    history.pushState({ viewer: true }, '');
+    return;
+  }
+  closeViewer();
+});
+window.addEventListener('beforeunload', (e) => {
+  if (viewer?.dirty?.()) e.preventDefault();
 });
 
 $('zoom-in').addEventListener('click', () => zoomBy(1.25));
@@ -230,6 +348,7 @@ $('search-btn').addEventListener('click', () => {
     toast('이 브라우저에서는 찾기를 쓸 수 없습니다.');
     return;
   }
+  closeEdit();
   searchBar.hidden = !searchBar.hidden;
   if (searchBar.hidden) closeSearch();
   else searchInput.focus();
