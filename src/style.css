@@ -8,7 +8,9 @@
   --stage: #dfe2e8;
   font-family: system-ui, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
   color: var(--text);
+  /* 안드로이드 크롬이 넓은 글 상자의 글자를 임의로 키우면(글꼴 자동 확대) 문서 배치가 깨진다. */
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 * {
