@@ -374,6 +374,19 @@ $('search-prev').addEventListener('click', () => {
 });
 $('search-close').addEventListener('click', closeSearch);
 
+// 문서 안의 링크를 눌러도 앱 화면이 다른 곳으로 넘어가지 않게 한다(수정 중인 내용 보호).
+// 바깥 주소는 물어본 뒤 새 창으로 연다.
+docEl.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest?.('a');
+  if (!link) return;
+  e.preventDefault();
+  const href = link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '';
+  setTimeout(() => {
+    if (editing || !/^https?:\/\//i.test(href)) return;
+    if (confirm(`링크를 새 창으로 열까요?\n${href}`)) window.open(href, '_blank', 'noopener');
+  });
+});
+
 // PC에서는 파일을 끌어다 놓아도 열린다.
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {

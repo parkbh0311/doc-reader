@@ -524,3 +524,12 @@ button {
 .sheet-panel .hint {
   margin: 0 4px;
 }
+
+#doc article p.sel {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+#doc article p.edited {
+  box-shadow: -6px 0 0 -2px #ff8a00;
+}
