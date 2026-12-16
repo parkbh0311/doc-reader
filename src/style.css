@@ -444,6 +444,7 @@ button {
 
 /* ── hwp / hwpx ───────────────────── */
 .hwp-page {
+  position: relative;
   margin: 8px;
   background: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
@@ -454,6 +455,12 @@ button {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.hwp-sel {
+  position: absolute;
+  background: rgba(255, 213, 79, 0.45);
+  pointer-events: none;
 }
 
 /* ── 수정 ─────────────────────────── */
