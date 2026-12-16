@@ -1,26 +1,11 @@
 // docx 본문에서 글자만 바꾼다. 문단·글자 서식과 표, 그림 등 나머지는 손대지 않는다.
 import JSZip from 'jszip';
 import { XML_NS, children, mainPartPath, parse, serialize, text } from './ooxml';
+import { adjacentSiblings, pickSegment, strip, type RunInfo, type Segment } from './segments';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** 글자 사이에 끼어 있어도 무시해도 되는 표식들 */
 const MARKERS = new Set(['proofErr', 'bookmarkStart', 'bookmarkEnd']);
-
-/** 서식이 같은, 이어진 글자 조각 묶음. 수정은 이 단위로 한다. */
-export interface Segment {
-  runs: Element[];
-  text: string;
-}
-
-interface RunInfo {
-  run: Element;
-  text: string;
-  /** 글자만 든 조각이라 안전하게 고칠 수 있는지 */
-  editable: boolean;
-  key: string;
-}
-
-const strip = (s: string) => s.replace(/\s+/g, '');
 
 function ownerParagraph(el: Element): Element | null {
   for (let cur = el.parentElement; cur; cur = cur.parentElement) {
@@ -83,38 +68,9 @@ export class DocxEditor {
       .join('');
   }
 
-  private static adjacent(a: Element, b: Element): boolean {
-    if (a.parentNode !== b.parentNode) return false;
-    let next = a.nextElementSibling;
-    while (next && next !== b && MARKERS.has(next.localName)) next = next.nextElementSibling;
-    return next === b;
-  }
-
   /** 공백을 뺀 글자 수 기준 위치(offset)가 속한 수정 단위를 찾는다. 고칠 수 없는 곳이면 null. */
   segmentAt(p: Element, offset: number): { segment: Segment; partial: boolean } | null {
-    const runs = this.runs(p);
-    if (!runs.length) return null;
-    let index = runs.length - 1;
-    let seen = 0;
-    for (let i = 0; i < runs.length; i++) {
-      seen += strip(runs[i].text).length;
-      if (offset < seen) {
-        index = i;
-        break;
-      }
-    }
-    if (!runs[index].editable) return null;
-    // 앞뒤로 서식이 같고 바로 이어진 조각들을 하나로 묶는다.
-    const joins = (a: RunInfo, b: RunInfo) => a.editable && b.editable && a.key === b.key && DocxEditor.adjacent(a.run, b.run);
-    let start = index;
-    let end = index;
-    while (start > 0 && joins(runs[start - 1], runs[start])) start--;
-    while (end < runs.length - 1 && joins(runs[end], runs[end + 1])) end++;
-    const group = runs.slice(start, end + 1);
-    return {
-      segment: { runs: group.map((r) => r.run), text: group.map((r) => r.text).join('') },
-      partial: group.length < runs.length,
-    };
+    return pickSegment(this.runs(p), offset, (a, b) => adjacentSiblings(a, b, MARKERS));
   }
 
   /** 수정 단위의 글자를 바꾼다. 서식은 첫 조각의 것을 그대로 쓴다. */
@@ -136,4 +92,4 @@ export class DocxEditor {
   }
 }
 
-export { strip };
+export { strip, type Segment };

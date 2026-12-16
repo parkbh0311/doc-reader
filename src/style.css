@@ -532,6 +532,15 @@ button {
   margin: 0 4px;
 }
 
+.pptx-host .text-wrapper > div.edited {
+  box-shadow: -4px 0 0 -1px #ff8a00;
+}
+
+.pptx-host .text-wrapper > div.sel {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
 #doc article p.sel {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
