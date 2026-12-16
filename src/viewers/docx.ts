@@ -1,6 +1,7 @@
 import { renderAsync } from 'docx-preview';
 import { DocxEditor, strip } from '../edit/docx-edit';
 import { tappedOffset } from './caret';
+import { fixMetafiles } from './metafile';
 import type { Viewer, ViewerContext } from './types';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -51,6 +52,7 @@ export async function openDocx(data: ArrayBuffer, ctx: ViewerContext): Promise<V
     ctx.doc.replaceChildren();
     await renderAsync(bytes, ctx.doc, undefined, OPTIONS);
     remap();
+    await fixMetafiles(ctx.doc);
   };
 
   try {

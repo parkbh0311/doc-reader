@@ -12,6 +12,7 @@
   "dependencies": {
     "@rhwp/core": "^0.9.2",
     "docx-preview": "^0.4.1",
+    "emf-converter": "5.0.17",
     "exceljs": "^4.4.0",
     "idb-keyval": "^6.3.0",
     "jszip": "^3.10.2",
